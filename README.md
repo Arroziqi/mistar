@@ -5,6 +5,7 @@ Mistar measures straight distances and multi-point paths, the area of any flat s
 of things standing on a surface, in the unit you choose.
 
 <p>
+  <a href="https://github.com/Arroziqi/mistar/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Arroziqi/mistar/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white">
   <img alt="ARCore" src="https://img.shields.io/badge/ARCore-1.56-34A853?logo=google&logoColor=white">
