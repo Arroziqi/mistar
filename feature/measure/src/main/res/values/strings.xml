@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mode_distance">Distance</string>
+    <string name="mode_area">Area</string>
+    <string name="mode_height">Height</string>
+
+    <string name="status_starting">Starting camera…</string>
+    <string name="status_searching">Finding a surface</string>
+    <string name="status_ready">Surface ready</string>
+    <string name="status_estimated">Estimated surface</string>
+    <string name="status_too_fast">Move slower</string>
+    <string name="status_too_dark">Too dark</string>
+    <string name="status_low_detail">Aim at something textured</string>
+    <string name="status_lost">Tracking lost</string>
+    <string name="status_camera_unavailable">Camera unavailable</string>
+
+    <string name="hint_move_phone">Slowly sweep the phone across the surface you want to measure</string>
+    <string name="hint_aim">Point the lens at a surface</string>
+    <string name="hint_distance_start">Aim at the start and tap +</string>
+    <string name="hint_distance_next">Aim at the end point and tap +</string>
+    <string name="hint_distance_done">Keep adding points for a path, or save</string>
+    <string name="hint_area_start">Drop a pin on the first corner</string>
+    <string name="hint_area_next">Add the next corner. Return to the first to close</string>
+    <string name="hint_area_close">Tap + to close the shape</string>
+    <string name="hint_area_done">Shape closed. Save it or start over</string>
+    <string name="hint_height_base">Aim at the base of the object, where it meets the surface</string>
+    <string name="hint_height_top">Tilt up along the guide to the top and tap +</string>
+    <string name="hint_height_done">Height measured. Save it or start over</string>
+
+    <string name="readout_segments">Segments</string>
+    <string name="readout_last_segment">Last</string>
+    <string name="readout_perimeter">Perimeter</string>
+    <string name="readout_edges">Edges</string>
+    <string name="readout_empty">—</string>
+
+    <string name="action_place">Drop pin</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_close_shape">Close shape</string>
+    <string name="action_save">Save</string>
+    <string name="action_history">History</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_rescan">Find surface again</string>
+
+    <string name="save_title">Save measurement</string>
+    <string name="save_name_label">Name</string>
+    <string name="save_name_placeholder">e.g. Living room rug</string>
+    <string name="save_confirm">Save</string>
+    <string name="save_cancel">Cancel</string>
+    <string name="saved_message">Saved “%1$s”</string>
+    <string name="tracking_reset_message">Tracking was reset, so the pins were cleared. Measure again.</string>
+
+    <string name="permission_title">Mistar needs the camera</string>
+    <string name="permission_body">Measuring works by tracking the room through the camera. Images never leave your phone.</string>
+    <string name="permission_grant">Allow camera</string>
+
+    <string name="ar_installing">Installing Google Play Services for AR…</string>
+    <string name="ar_declined">Mistar needs Google Play Services for AR to measure.</string>
+    <string name="ar_unsupported">This phone does not support ARCore, so it cannot measure in AR.</string>
+    <string name="ar_camera_unavailable">The camera is in use by another app. Close it and try again.</string>
+    <string name="ar_failed">AR could not start: %1$s</string>
+    <string name="ar_retry">Try again</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_units">Units</string>
+    <string name="settings_units_body">Applies everywhere, including saved measurements.</string>
+    <string name="settings_metric">Metric</string>
+    <string name="settings_imperial">Imperial</string>
+    <string name="settings_haptics">Haptic feedback</string>
+    <string name="settings_haptics_body">A light tap when a pin lands or a shape closes.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_body">Mistar measures with ARCore. Readings are estimates: typically within a centimetre or two over a metre on a well-textured surface, less accurate on plain or shiny ones.</string>
+    <string name="unit_meter">Metres</string>
+    <string name="unit_centimeter">Centimetres</string>
+    <string name="unit_millimeter">Millimetres</string>
+    <string name="unit_foot_inch">Feet and inches</string>
+    <string name="unit_inch">Inches</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_title">History</string>
+    <string name="history_empty_title">Nothing saved yet</string>
+    <string name="history_empty_body">Measure something and tap Save to keep it here.</string>
+    <string name="history_back">Back</string>
+    <string name="history_rename">Rename</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_share">Share</string>
+    <string name="history_delete_title">Delete “%1$s”?</string>
+    <string name="history_delete_body">This cannot be undone.</string>
+    <string name="history_cancel">Cancel</string>
+    <string name="history_save">Save</string>
+    <string name="history_name">Name</string>
+    <string name="history_total">Total</string>
+    <string name="history_area">Area</string>
+    <string name="history_perimeter">Perimeter</string>
+    <string name="history_height">Height</string>
+    <string name="history_segments">Segments</string>
+    <string name="history_segment">Segment %1$d</string>
+    <string name="history_edge">Edge %1$d</string>
+    <string name="history_share_subject">Measurement: %1$s</string>
+</resources>
