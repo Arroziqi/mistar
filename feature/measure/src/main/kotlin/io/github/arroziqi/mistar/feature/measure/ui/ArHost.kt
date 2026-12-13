@@ -76,7 +76,9 @@ internal fun ArHost(
     var view by remember { mutableStateOf<MeasureSurfaceView?>(null) }
     var attempt by remember { mutableStateOf(0) }
 
-    DisposableEffect(lifecycle, attempt, view) {
+    // Not keyed on `view`: the observer reads it when an event arrives. Keying on it would pause
+    // and resume the ARCore session again as soon as the view is created, delaying tracking.
+    DisposableEffect(lifecycle, attempt) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {

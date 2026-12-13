@@ -34,11 +34,12 @@ fun RoundIconButton(
     Box(
         modifier = modifier
             .size(size)
+            // Before the background, so a disabled button fades as a whole.
+            .alpha(if (enabled) 1f else 0.35f)
             .clip(CircleShape)
             .background(container)
             .border(1.dp, MistarColors.GlassStroke, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = contentDescription, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.35f),
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = contentDescription, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = tint)

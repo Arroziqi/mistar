@@ -1,9 +1,11 @@
 package io.github.arroziqi.mistar.core.designsystem.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -44,5 +46,8 @@ val ReadoutTextStyle = TextStyle(
 
 @Composable
 fun MistarTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
+    MaterialTheme(colorScheme = colorScheme, typography = typography) {
+        // Text drawn straight over the camera has no Surface to set its colour, so set it here.
+        CompositionLocalProvider(LocalContentColor provides MistarColors.Paper, content = content)
+    }
 }

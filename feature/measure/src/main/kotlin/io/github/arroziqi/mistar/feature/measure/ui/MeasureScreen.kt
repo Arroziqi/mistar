@@ -1,11 +1,6 @@
 package io.github.arroziqi.mistar.feature.measure.ui
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -209,18 +204,14 @@ private fun ReadoutCard(state: MeasureUiState) {
     GlassPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AnimatedContent(
-                    targetState = state.headline,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "headline",
+                // No animation: the value changes every frame while aiming, and a crossfade would
+                // keep it permanently half-faded and a step behind.
+                Text(
+                    text = state.headline ?: stringResource(R.string.readout_empty),
+                    style = ReadoutTextStyle,
+                    color = if (state.headline == null) MistarColors.Mist else MistarColors.Volt,
                     modifier = Modifier.weight(1f),
-                ) { headline ->
-                    Text(
-                        text = headline ?: stringResource(R.string.readout_empty),
-                        style = ReadoutTextStyle,
-                        color = if (headline == null) MistarColors.Mist else MistarColors.Volt,
-                    )
-                }
+                )
                 state.details.forEach { line ->
                     Column(Modifier.padding(start = 16.dp), horizontalAlignment = Alignment.End) {
                         Text(stringResource(Strings.of(line.label)), style = MaterialTheme.typography.labelSmall, color = MistarColors.Mist)
@@ -282,13 +273,13 @@ private fun PlaceButton(enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .size(76.dp)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(CircleShape)
             .background(MistarColors.Paper.copy(alpha = 0.18f))
             .padding(6.dp)
             .clip(CircleShape)
             .background(MistarColors.Volt)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.4f),
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.Add, contentDescription = label, tint = MistarColors.Ink, modifier = Modifier.size(34.dp))
