@@ -1,7 +1,6 @@
 package io.github.arroziqi.mistar.feature.measure
 
 import io.github.arroziqi.mistar.core.ar.ArFrameState
-import io.github.arroziqi.mistar.core.ar.PinProjection
 import io.github.arroziqi.mistar.core.ar.Reticle
 import io.github.arroziqi.mistar.core.ar.ReticleConstraint
 import io.github.arroziqi.mistar.core.ar.ReticleKind
@@ -20,7 +19,6 @@ import io.github.arroziqi.mistar.feature.measure.MeasureUiState.Hint
 import io.github.arroziqi.mistar.feature.measure.MeasureUiState.Status
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,7 +35,6 @@ class MeasureReducerTest {
         tracking = TrackingStatus.Tracking,
         surface = surface,
         reticle = aim?.let { Reticle(it, ScreenPoint(500f, 900f), ReticleKind.ON_DETECTED_PLANE) },
-        pins = draft.pins.map { PinProjection(it.id, it.position, ScreenPoint(it.id * 100f, 100f)) },
     )
 
     @Test
@@ -49,7 +46,6 @@ class MeasureReducerTest {
         assertEquals(Hint.DISTANCE_NEXT, state.hint)
         assertTrue(state.canPlace)
         assertFalse(state.canSave)
-        assertTrue(state.overlay.segments.single().live)
     }
 
     @Test
@@ -58,8 +54,7 @@ class MeasureReducerTest {
         val state = MeasureReducer.reduce(frame(draft, aim = Vec3(0.02f, 0f, 0.02f)), draft, cm)
 
         assertEquals(Hint.AREA_CLOSE, state.hint)
-        assertTrue(state.overlay.reticle!!.snapsToClose)
-        assertTrue(state.overlay.pins.first().highlighted)
+        assertEquals("0.50 m²", state.headline)
     }
 
     @Test
@@ -70,7 +65,6 @@ class MeasureReducerTest {
         assertEquals("2.00 m²", state.headline)
         assertEquals("600.0 cm", state.details.first { it.label == MeasureUiState.ReadoutLabel.PERIMETER }.value)
         assertTrue(state.canSave)
-        assertEquals(4, state.overlay.segments.size)
     }
 
     @Test
@@ -79,7 +73,6 @@ class MeasureReducerTest {
         val state = MeasureReducer.reduce(ArFrameState(tracking = TrackingStatus.Initializing), draft, cm)
 
         assertEquals(Status.STARTING, state.status)
-        assertNull(state.overlay.reticle)
         assertFalse(state.canPlace)
     }
 

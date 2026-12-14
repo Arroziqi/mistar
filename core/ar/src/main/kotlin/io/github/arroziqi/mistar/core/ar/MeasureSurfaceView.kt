@@ -14,8 +14,10 @@ class MeasureSurfaceView(context: Context, engine: MeasureEngine) : GLSurfaceVie
     init {
         preserveEGLContextOnPause = true
         setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        // Stencil bits are needed to fill concave area outlines.
+        setEGLConfigChooser(8, 8, 8, 8, 16, 8)
         engine.displayRotation = ::currentRotation
+        engine.density = resources.displayMetrics.density
         setRenderer(engine)
         renderMode = RENDERMODE_CONTINUOUSLY
         setWillNotDraw(false)

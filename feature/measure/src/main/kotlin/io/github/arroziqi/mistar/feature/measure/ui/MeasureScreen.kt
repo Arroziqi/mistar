@@ -136,8 +136,6 @@ internal fun MeasureScreen(
     var saving by rememberSaveable { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
-        MeasureOverlay(state.overlay, Modifier.fillMaxSize())
-
         // Top: status and navigation.
         Row(
             Modifier

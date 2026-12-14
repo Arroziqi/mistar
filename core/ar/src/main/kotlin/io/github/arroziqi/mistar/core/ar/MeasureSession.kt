@@ -1,25 +1,22 @@
 package io.github.arroziqi.mistar.core.ar
 
-import io.github.arroziqi.mistar.core.measure.model.Vec3
+import io.github.arroziqi.mistar.core.measure.draft.Draft
+import io.github.arroziqi.mistar.core.measure.units.MeasureFormatter
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The measuring loop as seen from a ViewModel: a stream of frames in, a handful of commands out.
+ * The measuring loop as seen from a ViewModel: a stream of frames out, the current draft in.
  *
- * Commands are queued and applied on the render thread at the start of the next frame, because
- * ARCore objects (anchors, the session) must only be touched there.
+ * The engine draws the draft itself, on the render thread and with each frame's own camera
+ * matrices, so pins never lag behind the camera image.
  */
 interface MeasureSession {
     val frames: StateFlow<ArFrameState>
 
+    /** What is being measured and how to label it. Drawn from the next frame on. */
+    fun setScene(draft: Draft, formatter: MeasureFormatter)
+
     fun setConstraint(constraint: ReticleConstraint)
-
-    /** Anchors a pin at [position]; its refined position is reported in [ArFrameState.pins]. */
-    fun addPin(id: Long, position: Vec3)
-
-    fun removePin(id: Long)
-
-    fun clearPins()
 
     /** Forgets the surface level so it is detected again, e.g. after moving to another table. */
     fun resetSurface()

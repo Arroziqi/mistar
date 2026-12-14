@@ -1,12 +1,10 @@
 package io.github.arroziqi.mistar.feature.measure
 
-import io.github.arroziqi.mistar.core.ar.GuideLine
-import io.github.arroziqi.mistar.core.ar.ReticleKind
-import io.github.arroziqi.mistar.core.measure.geometry.ScreenPoint
 import io.github.arroziqi.mistar.core.measure.model.MeasureMode
 
 /**
- * Everything the measuring screen draws, already formatted.
+ * The measuring screen's controls and readout, already formatted. Pins and lines are not here: the
+ * AR engine draws them in sync with the camera image.
  *
  * Text that needs translating is carried as enums ([Status], [Hint], [ReadoutLabel]) and resolved
  * to string resources in the UI, so the ViewModel stays free of Android resources and testable.
@@ -17,7 +15,6 @@ data class MeasureUiState(
     val hint: Hint = Hint.MOVE_PHONE,
     val headline: String? = null,
     val details: List<ReadoutLine> = emptyList(),
-    val overlay: Overlay = Overlay(),
     val canPlace: Boolean = false,
     val canUndo: Boolean = false,
     val canClose: Boolean = false,
@@ -37,19 +34,6 @@ data class MeasureUiState(
 
     data class ReadoutLine(val label: ReadoutLabel, val value: String)
 
-    data class Overlay(
-        val pins: List<OverlayPin> = emptyList(),
-        val segments: List<OverlaySegment> = emptyList(),
-        val fill: List<ScreenPoint> = emptyList(),
-        val reticle: OverlayReticle? = null,
-        val guide: GuideLine? = null,
-    )
-
-    data class OverlayPin(val at: ScreenPoint, val highlighted: Boolean)
-
-    data class OverlaySegment(val start: ScreenPoint, val end: ScreenPoint, val label: String, val live: Boolean)
-
-    data class OverlayReticle(val at: ScreenPoint, val kind: ReticleKind, val snapsToClose: Boolean)
 }
 
 /** One-shot things the screen reacts to once: haptics and short messages. */

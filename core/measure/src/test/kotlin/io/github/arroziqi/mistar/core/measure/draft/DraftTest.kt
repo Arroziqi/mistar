@@ -68,14 +68,6 @@ class DraftTest {
     }
 
     @Test
-    fun `refined anchor positions replace pin positions by id`() {
-        val draft = Draft(MeasureMode.DISTANCE).add(0f, 0f).add(1f, 0f)
-        val moved = draft.withPositions(mapOf(1L to Vec3(1.1f, 0f, 0f)))
-        assertEquals(1.1f, moved.pins[1].position.x, 0f)
-        assertEquals(0f, moved.pins[0].position.x, 0f)
-    }
-
-    @Test
     fun `switching mode starts an empty draft`() {
         val draft = Draft(MeasureMode.DISTANCE).add(0f, 0f).switchedTo(MeasureMode.AREA)
         assertTrue(draft.isEmpty)

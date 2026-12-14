@@ -7,14 +7,10 @@ import io.github.arroziqi.mistar.core.ar.SurfaceStatus
 import io.github.arroziqi.mistar.core.ar.TrackingStatus
 import io.github.arroziqi.mistar.core.measure.draft.Draft
 import io.github.arroziqi.mistar.core.measure.draft.Readout
-import io.github.arroziqi.mistar.core.measure.geometry.ScreenPoint
 import io.github.arroziqi.mistar.core.measure.geometry.SurfaceSource
 import io.github.arroziqi.mistar.core.measure.model.MeasureMode
 import io.github.arroziqi.mistar.core.measure.units.MeasureFormatter
 import io.github.arroziqi.mistar.feature.measure.MeasureUiState.Hint
-import io.github.arroziqi.mistar.feature.measure.MeasureUiState.OverlayPin
-import io.github.arroziqi.mistar.feature.measure.MeasureUiState.OverlayReticle
-import io.github.arroziqi.mistar.feature.measure.MeasureUiState.OverlaySegment
 import io.github.arroziqi.mistar.feature.measure.MeasureUiState.ReadoutLabel
 import io.github.arroziqi.mistar.feature.measure.MeasureUiState.ReadoutLine
 import io.github.arroziqi.mistar.feature.measure.MeasureUiState.Status
@@ -48,7 +44,6 @@ internal object MeasureReducer {
 
         val shown = if (aiming && !snapsToClose) draft.preview(reticle!!.world) else draft
         val readout = Readout.of(shown)
-        val screenOf = frame.pins.associate { it.id to it.screen }
 
         return MeasureUiState(
             mode = draft.mode,
@@ -56,15 +51,6 @@ internal object MeasureReducer {
             hint = hintOf(frame, draft, reticle != null, snapsToClose),
             headline = headlineOf(shown, readout, formatter),
             details = detailsOf(shown, readout, formatter),
-            overlay = MeasureUiState.Overlay(
-                pins = draft.pins.mapIndexedNotNull { index, pin ->
-                    screenOf[pin.id]?.let { OverlayPin(it, highlighted = index == 0 && snapsToClose) }
-                },
-                segments = segmentsOf(draft, screenOf, reticle?.screen?.takeIf { aiming && !snapsToClose }, readout, formatter),
-                fill = fillOf(draft, screenOf, reticle?.screen?.takeIf { aiming && !snapsToClose }),
-                reticle = reticle?.let { OverlayReticle(it.screen, it.kind, snapsToClose) },
-                guide = frame.guide,
-            ),
             canPlace = aiming,
             canUndo = draft.canUndo,
             canClose = draft.canClose,
@@ -138,38 +124,4 @@ internal object MeasureReducer {
 
             MeasureMode.HEIGHT -> emptyList()
         }
-
-    private fun segmentsOf(
-        draft: Draft,
-        screenOf: Map<Long, ScreenPoint?>,
-        liveEnd: ScreenPoint?,
-        readout: Readout,
-        formatter: MeasureFormatter,
-    ): List<OverlaySegment> {
-        val placed = draft.pins.map { screenOf[it.id] }
-        val segments = mutableListOf<OverlaySegment>()
-        placed.zipWithNext().forEachIndexed { index, (a, b) ->
-            if (a != null && b != null) {
-                segments += OverlaySegment(a, b, formatter.length(readout.segments[index]), live = false)
-            }
-        }
-        if (draft.closed && placed.size >= 3) {
-            val a = placed.last()
-            val b = placed.first()
-            if (a != null && b != null) {
-                segments += OverlaySegment(a, b, formatter.length(readout.segments.last()), live = false)
-            }
-        }
-        val last = placed.lastOrNull()
-        if (liveEnd != null && last != null) {
-            segments += OverlaySegment(last, liveEnd, formatter.length(readout.segments[placed.size - 1]), live = true)
-        }
-        return segments
-    }
-
-    private fun fillOf(draft: Draft, screenOf: Map<Long, ScreenPoint?>, liveEnd: ScreenPoint?): List<ScreenPoint> {
-        if (draft.mode != MeasureMode.AREA) return emptyList()
-        val corners = draft.pins.map { screenOf[it.id] ?: return emptyList() } + listOfNotNull(liveEnd)
-        return if (corners.size >= 3) corners else emptyList()
-    }
 }

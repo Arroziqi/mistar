@@ -71,12 +71,6 @@ data class Draft(
     /** The same draft in another mode, starting empty: pins of one mode mean nothing in another. */
     fun switchedTo(newMode: MeasureMode): Draft = if (newMode == mode) this else Draft(newMode)
 
-    /** Applies refined pin positions (anchors drift as ARCore learns the room); unknown ids are kept. */
-    fun withPositions(positions: Map<Long, Vec3>): Draft {
-        if (positions.isEmpty()) return this
-        return copy(pins = pins.map { pin -> positions[pin.id]?.let { pin.copy(position = it) } ?: pin })
-    }
-
     /** The draft as it would be with a pin at [candidate]: drives the live readout while aiming. */
     fun preview(candidate: Vec3): Draft =
         if (!acceptsPins || isEmpty) this else copy(pins = pins + Pin(PREVIEW_PIN_ID, candidate))

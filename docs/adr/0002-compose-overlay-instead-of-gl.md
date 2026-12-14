@@ -1,6 +1,6 @@
 # 0002. Draw the measurement overlay with Compose, not OpenGL
 
-**Status:** accepted
+**Status:** superseded by [0005](0005-draw-overlay-in-the-camera-frame.md). On a device the overlay lagged the camera image by one to three frames, which made pins wander.
 
 ## Context
 

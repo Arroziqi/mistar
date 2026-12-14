@@ -2,29 +2,33 @@ package io.github.arroziqi.mistar.core.ar
 
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
-import android.util.Log
 import android.view.Surface
-import com.google.ar.core.Anchor
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
 import com.google.ar.core.Point
-import com.google.ar.core.Pose
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
 import com.google.ar.core.exceptions.CameraNotAvailableException
 import com.google.ar.core.exceptions.SessionPausedException
 import io.github.arroziqi.mistar.core.ar.render.CameraBackgroundRenderer
+import io.github.arroziqi.mistar.core.ar.render.LensDraw
+import io.github.arroziqi.mistar.core.ar.render.OverlayRenderer
+import io.github.arroziqi.mistar.core.ar.render.OverlayStyle
+import io.github.arroziqi.mistar.core.measure.draft.Draft
 import io.github.arroziqi.mistar.core.measure.geometry.Mat4
 import io.github.arroziqi.mistar.core.measure.geometry.Projector
 import io.github.arroziqi.mistar.core.measure.geometry.Ray
 import io.github.arroziqi.mistar.core.measure.geometry.SurfaceLock
 import io.github.arroziqi.mistar.core.measure.geometry.TrackingGuard
+import io.github.arroziqi.mistar.core.measure.model.MeasureMode
 import io.github.arroziqi.mistar.core.measure.model.Vec3
+import io.github.arroziqi.mistar.core.measure.overlay.OverlayLayout
+import io.github.arroziqi.mistar.core.measure.units.LengthUnit
+import io.github.arroziqi.mistar.core.measure.units.MeasureFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -34,36 +38,51 @@ import kotlin.math.abs
  *
  * Each frame it:
  * 1. updates the ARCore session and draws the camera image;
- * 2. applies queued commands (add/remove pins) — anchors may only be touched here;
- * 3. hit-tests the screen centre to learn the surface height ([SurfaceLock]);
- * 4. casts the centre ray itself and solves the aiming point under the current
+ * 2. hit-tests the screen centre to learn the surface height ([SurfaceLock]);
+ * 3. casts the centre ray itself and solves the aiming point under the current
  *    [ReticleConstraint] (surface plane, area plane, or height pole);
- * 5. projects pins, reticle and guide to screen pixels and publishes an [ArFrameState].
+ * 4. projects the pins with *this frame's* matrices and draws them over the image, so they stay
+ *    fixed to the scene however the phone moves;
+ * 5. publishes an [ArFrameState] for the UI.
+ *
+ * Pins are fixed world points. They are not ARCore anchors: an anchor placed where ARCore has no
+ * geometry yet keeps being corrected as the map changes, which reads as pins wandering.
  *
  * All the arithmetic lives in `:core:measure` and is unit tested; this class is the thin, ARCore
  * specific glue around it.
  */
 class MeasureEngine(
     private val controller: ArSessionController,
+    private val style: OverlayStyle = OverlayStyle(),
 ) : GLSurfaceView.Renderer, MeasureSession {
 
     /** Supplied by the view: the display rotation as a [Surface] constant. */
     @Volatile
     var displayRotation: () -> Int = { Surface.ROTATION_0 }
 
+    /** Supplied by the view: pixels per dp, for line widths and text. */
+    @Volatile
+    var density: Float = 1f
+
     private val state = MutableStateFlow(ArFrameState())
     override val frames: StateFlow<ArFrameState> = state.asStateFlow()
 
-    private val commands = ConcurrentLinkedQueue<Command>()
+    private class Scene(val draft: Draft, val formatter: MeasureFormatter)
+
+    @Volatile
+    private var scene = Scene(Draft(MeasureMode.DISTANCE), MeasureFormatter(LengthUnit.CENTIMETER))
 
     @Volatile
     private var constraint: ReticleConstraint = ReticleConstraint.Free
 
+    @Volatile
+    private var resetSurfaceRequested = false
+
     // --- Render-thread state. Never touched from other threads. ---
     private val background = CameraBackgroundRenderer()
+    private val overlay = OverlayRenderer()
     private val surfaceLock = SurfaceLock()
     private val trackingGuard = TrackingGuard()
-    private val pins = LinkedHashMap<Long, PinRecord>()
     private val projection = FloatArray(16)
     private val view = FloatArray(16)
     private var viewportWidth = 0
@@ -72,24 +91,16 @@ class MeasureEngine(
     private var boundSession: Session? = null
     private var trackerResets = 0
 
+    override fun setScene(draft: Draft, formatter: MeasureFormatter) {
+        scene = Scene(draft, formatter)
+    }
+
     override fun setConstraint(constraint: ReticleConstraint) {
         this.constraint = constraint
     }
 
-    override fun addPin(id: Long, position: Vec3) {
-        commands += Command.AddPin(id, position)
-    }
-
-    override fun removePin(id: Long) {
-        commands += Command.RemovePin(id)
-    }
-
-    override fun clearPins() {
-        commands += Command.ClearPins
-    }
-
     override fun resetSurface() {
-        commands += Command.ResetSurface
+        resetSurfaceRequested = true
     }
 
     // ---------------------------------------------------------------- GLSurfaceView.Renderer
@@ -97,6 +108,7 @@ class MeasureEngine(
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         background.create()
+        overlay.create()
         // A new GL context means a new texture: the session must be told again.
         boundSession = null
     }
@@ -132,14 +144,18 @@ class MeasureEngine(
             return
         }
 
+        if (resetSurfaceRequested) {
+            resetSurfaceRequested = false
+            surfaceLock.reset()
+        }
+
         background.draw(frame)
-        applyCommands(session)
-        measure(frame)
+        measureAndDraw(frame)
     }
 
     // ---------------------------------------------------------------- measuring
 
-    private fun measure(frame: Frame) {
+    private fun measureAndDraw(frame: Frame) {
         val camera = frame.camera
         val cameraPose = camera.pose
         val cameraPosition = Vec3(cameraPose.tx(), cameraPose.ty(), cameraPose.tz())
@@ -169,29 +185,33 @@ class MeasureEngine(
         surfaceLock.onTrackedFrame(cameraPosition.y)
         val planeHit = learnSurfaceAtCenter(frame, cameraPosition.y)
         val currentConstraint = constraint
-        val reticleWorld = projector.centerRay()?.let { solveReticle(it, planeHit, currentConstraint) }
+        val aim = projector.centerRay()?.let { solveReticle(it, planeHit, currentConstraint) }
             ?.takeIf { it.first.distanceTo(cameraPosition) <= MAX_REACH_METERS }
+        val reticle = aim?.let { (world, kind) -> projector.project(world)?.let { Reticle(world, it, kind) } }
 
-        val reticle = reticleWorld?.let { (world, kind) ->
-            projector.project(world)?.let { Reticle(world, it, kind) }
-        }
-        val pinProjections = pins.map { (id, record) ->
-            val world = record.refresh()
-            PinProjection(id, world, projector.project(world))
-        }
+        // Draw with the matrices of the image just drawn.
+        val current = scene
+        val layout = OverlayLayout.build(current.draft, reticle?.world, current.formatter, projector::project)
         val guide = (currentConstraint as? ReticleConstraint.VerticalLine)?.let { line ->
             val bottom = projector.project(line.base)
             val top = projector.project(line.base + Vec3.Up * GUIDE_HEIGHT_METERS)
-            if (bottom != null && top != null) GuideLine(bottom, top) else null
+            if (bottom != null && top != null) bottom to top else null
         }
+        overlay.draw(
+            layout = layout,
+            lens = LensDraw(reticle?.screen, reticle?.kind ?: ReticleKind.ON_SURFACE, layout.snapsToClose),
+            guide = guide,
+            width = viewportWidth,
+            height = viewportHeight,
+            style = style,
+            density = density,
+        )
 
         state.value = ArFrameState(
             tracking = TrackingStatus.Tracking,
             surface = surfaceLock.level?.let { SurfaceStatus.Ready(it) }
                 ?: SurfaceStatus.Searching(surfaceLock.searchProgress),
             reticle = reticle,
-            pins = pinProjections,
-            guide = guide,
             viewport = viewport,
             trackerResets = trackerResets,
         )
@@ -243,29 +263,6 @@ class MeasureEngine(
                     }
         }
 
-    // ---------------------------------------------------------------- commands
-
-    private fun applyCommands(session: Session) {
-        while (true) {
-            when (val command = commands.poll() ?: return) {
-                is Command.AddPin -> pins[command.id] = PinRecord(
-                    anchor = runCatching {
-                        session.createAnchor(Pose.makeTranslation(command.position.x, command.position.y, command.position.z))
-                    }.onFailure { Log.w(TAG, "Pin ${command.id} kept unanchored", it) }.getOrNull(),
-                    lastKnown = command.position,
-                )
-
-                is Command.RemovePin -> pins.remove(command.id)?.anchor?.detach()
-                Command.ClearPins -> {
-                    pins.values.forEach { it.anchor?.detach() }
-                    pins.clear()
-                }
-
-                Command.ResetSurface -> surfaceLock.reset()
-            }
-        }
-    }
-
     private fun limitedStatus(reason: TrackingFailureReason): TrackingStatus = when (reason) {
         TrackingFailureReason.NONE -> TrackingStatus.Initializing
         TrackingFailureReason.EXCESSIVE_MOTION -> TrackingStatus.Limited(LimitReason.EXCESSIVE_MOTION)
@@ -275,27 +272,7 @@ class MeasureEngine(
         else -> TrackingStatus.Limited(LimitReason.OTHER)
     }
 
-    /** A pin's anchor, plus the last position it reported while tracked. */
-    private class PinRecord(val anchor: Anchor?, var lastKnown: Vec3) {
-        fun refresh(): Vec3 {
-            val a = anchor ?: return lastKnown
-            if (a.trackingState == TrackingState.TRACKING) {
-                val pose = a.pose
-                lastKnown = Vec3(pose.tx(), pose.ty(), pose.tz())
-            }
-            return lastKnown
-        }
-    }
-
-    private sealed interface Command {
-        data class AddPin(val id: Long, val position: Vec3) : Command
-        data class RemovePin(val id: Long) : Command
-        data object ClearPins : Command
-        data object ResetSurface : Command
-    }
-
     private companion object {
-        const val TAG = "MeasureEngine"
         const val NEAR_CLIP_METERS = 0.05f
         const val FAR_CLIP_METERS = 100f
 

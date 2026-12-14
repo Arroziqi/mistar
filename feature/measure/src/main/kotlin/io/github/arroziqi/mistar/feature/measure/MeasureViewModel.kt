@@ -32,8 +32,8 @@ import java.util.UUID
 /**
  * Holds the [Draft] being measured and turns AR frames into [MeasureUiState].
  *
- * The draft is the single source of truth for what the user measured; the AR engine only keeps an
- * anchor per pin and reports refined positions, which are folded back into the draft every frame.
+ * The draft is the single source of truth for what the user measured. It is handed to the AR
+ * engine, which draws it over the camera in the same frame as the image.
  */
 class MeasureViewModel(
     private val session: MeasureSession,
@@ -59,9 +59,9 @@ class MeasureViewModel(
 
     init {
         viewModelScope.launch {
-            session.frames.collect { frame ->
-                draft.update { it.withPositions(frame.pins.associate { pin -> pin.id to pin.world }) }
-            }
+            // The engine draws the draft itself, frame-synchronised with the camera image.
+            combine(draft, settings) { d, s -> d to MeasureFormatter(s.unit) }
+                .collect { (d, formatter) -> session.setScene(d, formatter) }
         }
         viewModelScope.launch {
             draft.map(MeasureReducer::constraintFor).distinctUntilChanged().collect(session::setConstraint)
@@ -79,7 +79,6 @@ class MeasureViewModel(
 
     fun onModeSelected(mode: MeasureMode) {
         if (mode == draft.value.mode) return
-        session.clearPins()
         draft.update { it.switchedTo(mode) }
     }
 
@@ -88,7 +87,6 @@ class MeasureViewModel(
         when (val result = draft.value.place(reticle.world, nextPinId)) {
             is Placement.Added -> {
                 nextPinId += 1
-                session.addPin(result.pin.id, result.pin.position)
                 draft.value = result.draft
                 effectChannel.trySend(MeasureEffect.PinPlaced)
             }
@@ -110,9 +108,7 @@ class MeasureViewModel(
     }
 
     fun onUndo() {
-        val current = draft.value
-        if (!current.closed) current.lastPin?.let { session.removePin(it.id) }
-        draft.value = current.undo()
+        draft.update { it.undo() }
     }
 
     fun onClear() = clearPins()
@@ -141,7 +137,6 @@ class MeasureViewModel(
     }
 
     private fun clearPins() {
-        session.clearPins()
         draft.update { it.cleared() }
     }
 

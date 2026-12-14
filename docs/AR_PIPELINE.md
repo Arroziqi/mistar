@@ -51,7 +51,7 @@ touches it.
 
 The reticle hides beyond 8 m, where phone tracking error is larger than the thing being measured.
 
-## 4. Pins and anchors
+## 4. Pins
 
 When the user taps **+**, the ViewModel asks the immutable
 [`Draft`](../core/measure/src/main/kotlin/io/github/arroziqi/mistar/core/measure/draft/Draft.kt)
@@ -63,9 +63,10 @@ whether the point is acceptable:
   small shapes from closing by accident.
 - **Full:** height takes exactly two pins.
 
-Each accepted pin becomes an ARCore `Anchor`. As ARCore refines its map, anchors move slightly. The
-engine reads every anchor's pose each frame and reports it back, and the draft is updated, so the
-numbers on screen follow ARCore's best current estimate.
+An accepted pin is a fixed point in ARCore's world coordinates. Mistar does not use ARCore anchors
+for pins: an anchor placed where ARCore has not mapped geometry yet keeps being corrected as the
+map changes, and on a phone that reads as pins wandering
+([ADR 0005](adr/0005-draw-overlay-in-the-camera-frame.md)).
 
 ## 5. Tracking jumps
 
@@ -94,10 +95,19 @@ being split, so a value never shows as `4′ 12.0″`.
 
 ## 7. Drawing
 
-OpenGL draws only the camera image
-([`CameraBackgroundRenderer`](../core/ar/src/main/kotlin/io/github/arroziqi/mistar/core/ar/render/CameraBackgroundRenderer.kt)),
-using an external OES texture and the UVs ARCore provides for the current display rotation.
+Everything is drawn with OpenGL, in the same frame and with the same matrices as the camera image,
+so pins stay glued to the scene however fast the phone moves.
 
-Pins, lines, labels, the area fill, the height guide and the lens are drawn by a Compose `Canvas`
-(`MeasureOverlay`) from the screen positions in `ArFrameState`. That keeps the GL code minimal, gives
-text rendering and theming for free, and makes the overlay a plain function of the UI state.
+1. [`CameraBackgroundRenderer`](../core/ar/src/main/kotlin/io/github/arroziqi/mistar/core/ar/render/CameraBackgroundRenderer.kt)
+   draws the camera image from an external OES texture, with the UVs ARCore provides for the
+   current display rotation.
+2. [`OverlayLayout.build`](../core/measure/src/main/kotlin/io/github/arroziqi/mistar/core/measure/overlay/OverlayLayout.kt)
+   (pure Kotlin, unit tested) projects the draft's pins with this frame's `Projector` and decides
+   the segments, labels, live segment to the lens and the area fill.
+3. [`OverlayRenderer`](../core/ar/src/main/kotlin/io/github/arroziqi/mistar/core/ar/render/OverlayRenderer.kt)
+   tessellates them into triangles and draws them with a flat-colour shader. Area fills use a
+   stencil pass so concave outlines fill correctly. Labels are rendered once per distinct text into
+   textures with Android's `Canvas`.
+
+The Compose UI around it (status, readout card, buttons) only shows numbers and controls, where a
+frame of delay is invisible.

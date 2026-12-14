@@ -55,8 +55,8 @@ graph TD
 
 | Module | Responsibility |
 |---|---|
-| `:core:measure` | Vectors, rays, projection, polygon area, the surface lock, tracking-jump detection, the immutable `Draft` of a measurement, unit formatting, repository interfaces. **JVM only.** |
-| `:core:ar` | Owns the ARCore `Session`, draws the camera feed, and runs `MeasureEngine`: one pass per frame that turns ARCore data into a plain `ArFrameState`. |
+| `:core:measure` | Vectors, rays, projection, polygon area, the surface lock, tracking-jump detection, the immutable `Draft` of a measurement, overlay layout, unit formatting, repository interfaces. **JVM only.** |
+| `:core:ar` | Owns the ARCore `Session` and runs `MeasureEngine`: one pass per frame that draws the camera image and the measurement over it with the same matrices, and publishes a plain `ArFrameState`. |
 | `:core:data` | `FileMeasurementRepository` (atomic JSON file) and `PreferencesSettingsRepository`. |
 | `:core:designsystem` | `MistarTheme` and the glass components drawn over the camera. |
 | `:feature:*` | One screen each. State is produced by pure functions (`MeasureReducer`) and exposed by ViewModels. |
