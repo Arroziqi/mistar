@@ -13,9 +13,8 @@ import java.nio.FloatBuffer
  *
  * ARCore streams the camera into an external OES texture; this draws it on a full-screen quad.
  * The quad's texture coordinates come from [Frame.transformCoordinates2d], which accounts for the
- * camera sensor's orientation and crops the image to the view's aspect ratio. That is the only
- * thing this app draws with OpenGL: pins, lines and labels are a Compose overlay (see
- * `MeasureOverlay` in `:feature:measure`), which keeps the GL side tiny.
+ * camera sensor's orientation and crops the image to the view's aspect ratio. It is drawn first;
+ * `OverlayRenderer` then draws the measurement over it with the same frame's matrices.
  */
 internal class CameraBackgroundRenderer {
 

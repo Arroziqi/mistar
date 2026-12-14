@@ -7,7 +7,6 @@
     <string name="status_starting">Starting camera…</string>
     <string name="status_searching">Finding a surface</string>
     <string name="status_ready">Surface ready</string>
-    <string name="status_estimated">Estimated surface</string>
     <string name="status_too_fast">Move slower</string>
     <string name="status_too_dark">Too dark</string>
     <string name="status_low_detail">Aim at something textured</string>

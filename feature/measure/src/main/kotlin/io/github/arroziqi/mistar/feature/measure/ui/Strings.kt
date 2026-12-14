@@ -22,7 +22,6 @@ internal object Strings {
         Status.STARTING -> R.string.status_starting
         Status.SEARCHING -> R.string.status_searching
         Status.READY -> R.string.status_ready
-        Status.ESTIMATED_SURFACE -> R.string.status_estimated
         Status.MOVING_TOO_FAST -> R.string.status_too_fast
         Status.TOO_DARK -> R.string.status_too_dark
         Status.LOW_DETAIL -> R.string.status_low_detail

@@ -25,8 +25,10 @@ of things standing on a surface, in the unit you choose.
   re-render in whatever unit you pick later.
 - **History:** every saved measurement keeps its 3D points, shown as a top-down (or side) diagram.
   Rename, delete or share it as text.
-- **Honest status:** the top pill says whether the surface came from a detected plane, from feature
-  points, or is only an estimate, and why tracking is struggling (too fast, too dark, plain surface).
+- **Honest status:** the top pill says when a real surface has been found and why tracking is
+  struggling (too fast, too dark, plain surface). Mistar never guesses a surface it has not seen.
+- **Pins that stay put:** each pin is anchored to the plane or point it was placed on, so it follows
+  ARCore's map corrections instead of drifting off.
 
 ## Architecture
 
@@ -55,7 +57,7 @@ graph TD
 
 | Module | Responsibility |
 |---|---|
-| `:core:measure` | Vectors, rays, projection, polygon area, the surface lock, tracking-jump detection, the immutable `Draft` of a measurement, overlay layout, unit formatting, repository interfaces. **JVM only.** |
+| `:core:measure` | Vectors, rays, projection, polygon area, aim selection, tracking-jump detection, the immutable `Draft` of a measurement, overlay layout, unit formatting, repository interfaces. **JVM only.** |
 | `:core:ar` | Owns the ARCore `Session` and runs `MeasureEngine`: one pass per frame that draws the camera image and the measurement over it with the same matrices, and publishes a plain `ArFrameState`. |
 | `:core:data` | `FileMeasurementRepository` (atomic JSON file) and `PreferencesSettingsRepository`. |
 | `:core:designsystem` | `MistarTheme` and the glass components drawn over the camera. |
@@ -80,9 +82,19 @@ Requirements: Android Studio (or JDK 17+ and the Android SDK) and an
 
 The app asks for the camera and, if needed, installs Google Play Services for AR on first launch.
 
+To see what the AR engine sees, turn on its once-a-second diagnostics (camera pose, point cloud size,
+hits under the lens, pins) and read them while measuring:
+
+```bash
+adb shell setprop log.tag.MistarAR DEBUG
+adb logcat -s MistarAR
+```
+
 ## Tips for accurate readings
 
-- Sweep the phone slowly over the surface first, until the pill says **Surface ready**.
+- Sweep the phone slowly over the surface first, until the pill says **Surface ready**. A solid lens
+  sits on a detected plane; a dashed one on a feature point or past a plane's edge, which is less
+  accurate.
 - Textured surfaces (wood, carpet, tiles) track far better than plain white or glossy ones.
 - Keep pins within a few metres. Beyond 8 m the lens hides rather than show a made-up number.
 - For height, start at the exact point where the object meets the floor or table.
@@ -106,6 +118,10 @@ app/              entry point and DI
 docs/             architecture, AR pipeline, ADRs
 ```
 
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the ground rules.
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 Ahmad Arroziqi

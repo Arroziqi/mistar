@@ -7,7 +7,6 @@ import io.github.arroziqi.mistar.core.ar.SurfaceStatus
 import io.github.arroziqi.mistar.core.ar.TrackingStatus
 import io.github.arroziqi.mistar.core.measure.draft.Draft
 import io.github.arroziqi.mistar.core.measure.draft.Readout
-import io.github.arroziqi.mistar.core.measure.geometry.SurfaceSource
 import io.github.arroziqi.mistar.core.measure.model.MeasureMode
 import io.github.arroziqi.mistar.core.measure.units.MeasureFormatter
 import io.github.arroziqi.mistar.feature.measure.MeasureUiState.Hint
@@ -69,15 +68,14 @@ internal object MeasureReducer {
             LimitReason.OTHER -> Status.LOST
         }
 
-        TrackingStatus.Tracking -> when (val surface = frame.surface) {
-            is SurfaceStatus.Searching -> Status.SEARCHING
-            is SurfaceStatus.Ready ->
-                if (surface.level.source == SurfaceSource.ESTIMATED) Status.ESTIMATED_SURFACE else Status.READY
+        TrackingStatus.Tracking -> when (frame.surface) {
+            SurfaceStatus.Searching -> Status.SEARCHING
+            SurfaceStatus.Ready -> Status.READY
         }
     }
 
     private fun hintOf(frame: ArFrameState, draft: Draft, hasReticle: Boolean, snapsToClose: Boolean): Hint {
-        val searching = frame.surface is SurfaceStatus.Searching && draft.isEmpty
+        val searching = frame.surface == SurfaceStatus.Searching && draft.isEmpty
         return when {
             frame.tracking != TrackingStatus.Tracking || searching -> Hint.MOVE_PHONE
             !hasReticle && draft.acceptsPins -> Hint.AIM_AT_SURFACE

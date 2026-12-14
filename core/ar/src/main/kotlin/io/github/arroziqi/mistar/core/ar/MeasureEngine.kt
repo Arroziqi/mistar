@@ -2,11 +2,16 @@ package io.github.arroziqi.mistar.core.ar
 
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.util.Log
 import android.view.Surface
+import com.google.ar.core.Anchor
 import com.google.ar.core.Frame
+import com.google.ar.core.HitResult
 import com.google.ar.core.Plane
 import com.google.ar.core.Point
+import com.google.ar.core.Pose
 import com.google.ar.core.Session
+import com.google.ar.core.Trackable
 import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
 import com.google.ar.core.exceptions.CameraNotAvailableException
@@ -16,10 +21,12 @@ import io.github.arroziqi.mistar.core.ar.render.LensDraw
 import io.github.arroziqi.mistar.core.ar.render.OverlayRenderer
 import io.github.arroziqi.mistar.core.ar.render.OverlayStyle
 import io.github.arroziqi.mistar.core.measure.draft.Draft
+import io.github.arroziqi.mistar.core.measure.geometry.Aim
+import io.github.arroziqi.mistar.core.measure.geometry.AimSolver
 import io.github.arroziqi.mistar.core.measure.geometry.Mat4
 import io.github.arroziqi.mistar.core.measure.geometry.Projector
 import io.github.arroziqi.mistar.core.measure.geometry.Ray
-import io.github.arroziqi.mistar.core.measure.geometry.SurfaceLock
+import io.github.arroziqi.mistar.core.measure.geometry.SurfaceHit
 import io.github.arroziqi.mistar.core.measure.geometry.TrackingGuard
 import io.github.arroziqi.mistar.core.measure.model.MeasureMode
 import io.github.arroziqi.mistar.core.measure.model.Vec3
@@ -38,18 +45,18 @@ import kotlin.math.abs
  *
  * Each frame it:
  * 1. updates the ARCore session and draws the camera image;
- * 2. hit-tests the screen centre to learn the surface height ([SurfaceLock]);
- * 3. casts the centre ray itself and solves the aiming point under the current
- *    [ReticleConstraint] (surface plane, area plane, or height pole);
- * 4. projects the pins with *this frame's* matrices and draws them over the image, so they stay
- *    fixed to the scene however the phone moves;
- * 5. publishes an [ArFrameState] for the UI.
+ * 2. hit-tests the screen centre and lets [AimSolver] pick the point under the lens: a detected
+ *    plane, else a feature point, else the plane aimed at last, extended past its edge;
+ * 3. keeps one ARCore anchor per pin, attached to the plane or point the pin was placed on, and
+ *    moves each pin to where its anchor is now;
+ * 4. projects the pins with this frame's matrices and draws them over the image;
+ * 5. publishes an [ArFrameState] for the UI, including the anchors' pin positions.
  *
- * Pins are fixed world points. They are not ARCore anchors: an anchor placed where ARCore has no
- * geometry yet keeps being corrected as the map changes, which reads as pins wandering.
+ * Anchors matter: ARCore keeps correcting its map while the phone moves, and an anchor attached to
+ * a trackable is moved with every correction, so the pin stays on the spot it was placed on.
  *
- * All the arithmetic lives in `:core:measure` and is unit tested; this class is the thin, ARCore
- * specific glue around it.
+ * The decisions live in `:core:measure` ([AimSolver], [OverlayLayout], [TrackingGuard]) and are
+ * unit tested; this class is the ARCore and OpenGL glue around them.
  */
 class MeasureEngine(
     private val controller: ArSessionController,
@@ -81,7 +88,7 @@ class MeasureEngine(
     // --- Render-thread state. Never touched from other threads. ---
     private val background = CameraBackgroundRenderer()
     private val overlay = OverlayRenderer()
-    private val surfaceLock = SurfaceLock()
+    private val aimSolver = AimSolver()
     private val trackingGuard = TrackingGuard()
     private val projection = FloatArray(16)
     private val view = FloatArray(16)
@@ -90,6 +97,14 @@ class MeasureEngine(
     private var displayChanged = false
     private var boundSession: Session? = null
     private var trackerResets = 0
+    private var lastDiagnosticsNs = 0L
+
+    /** One anchor per pin id. */
+    private val anchors = HashMap<Long, Anchor>()
+
+    /** What the lens was on in the last frame, so a new pin can be attached to it. */
+    private var aimedTrackable: Trackable? = null
+    private var aimedPoint: Vec3? = null
 
     override fun setScene(draft: Draft, formatter: MeasureFormatter) {
         scene = Scene(draft, formatter)
@@ -109,7 +124,7 @@ class MeasureEngine(
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         background.create()
         overlay.create()
-        // A new GL context means a new texture: the session must be told again.
+        // A new GL context means a new camera texture: the session must be told again.
         boundSession = null
     }
 
@@ -121,14 +136,17 @@ class MeasureEngine(
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT or GLES20.GL_STENCIL_BUFFER_BIT)
         val session = controller.session ?: return
         if (viewportWidth == 0 || viewportHeight == 0) return
 
         if (session !== boundSession) {
+            if (boundSession != null) forgetAnchors()
             session.setCameraTextureName(background.textureId)
             boundSession = session
             displayChanged = true
+            val camera = session.cameraConfig
+            Log.i(TAG, "camera config: image=${camera.imageSize} texture=${camera.textureSize} fps=${camera.fpsRange}")
         }
         if (displayChanged) {
             session.setDisplayGeometry(displayRotation(), viewportWidth, viewportHeight)
@@ -146,29 +164,32 @@ class MeasureEngine(
 
         if (resetSurfaceRequested) {
             resetSurfaceRequested = false
-            surfaceLock.reset()
+            aimSolver.reset()
         }
 
         background.draw(frame)
-        measureAndDraw(frame)
+        measureAndDraw(session, frame)
     }
 
     // ---------------------------------------------------------------- measuring
 
-    private fun measureAndDraw(frame: Frame) {
+    private fun measureAndDraw(session: Session, frame: Frame) {
         val camera = frame.camera
         val cameraPose = camera.pose
         val cameraPosition = Vec3(cameraPose.tx(), cameraPose.ty(), cameraPose.tz())
         val tracking = camera.trackingState == TrackingState.TRACKING
 
         if (trackingGuard.onFrame(tracking, cameraPosition)) {
-            // The world moved under us: the surface height belongs to the old world.
-            surfaceLock.release()
+            // ARCore relocalised: everything measured belongs to a world that is gone.
+            aimSolver.reset()
             trackerResets += 1
+            Log.w(TAG, "tracking jump at $cameraPosition: measurement cleared")
         }
         val viewport = Viewport(viewportWidth, viewportHeight)
 
         if (!tracking) {
+            aimedTrackable = null
+            aimedPoint = null
             state.value = state.value.copy(
                 tracking = limitedStatus(camera.trackingFailureReason),
                 reticle = null,
@@ -182,16 +203,18 @@ class MeasureEngine(
         camera.getViewMatrix(view, 0)
         val projector = Projector(Mat4.multiply(projection, view), viewportWidth, viewportHeight)
 
-        surfaceLock.onTrackedFrame(cameraPosition.y)
-        val planeHit = learnSurfaceAtCenter(frame, cameraPosition.y)
+        // Pins first: a new pin is anchored on what the lens was on when it was placed.
+        val current = scene
+        val pinPositions = followAnchors(session, current.draft)
+        val draft = current.draft.withPinPositions(pinPositions)
+
+        val ray = projector.centerRay()
+        val hits = frame.hitTest(viewportWidth / 2f, viewportHeight / 2f)
         val currentConstraint = constraint
-        val aim = projector.centerRay()?.let { solveReticle(it, planeHit, currentConstraint) }
-            ?.takeIf { it.first.distanceTo(cameraPosition) <= MAX_REACH_METERS }
+        val aim = ray?.let { solveAim(it, hits, currentConstraint) }
         val reticle = aim?.let { (world, kind) -> projector.project(world)?.let { Reticle(world, it, kind) } }
 
-        // Draw with the matrices of the image just drawn.
-        val current = scene
-        val layout = OverlayLayout.build(current.draft, reticle?.world, current.formatter, projector::project)
+        val layout = OverlayLayout.build(draft, reticle?.world, current.formatter, projector::project)
         val guide = (currentConstraint as? ReticleConstraint.VerticalLine)?.let { line ->
             val bottom = projector.project(line.base)
             val top = projector.project(line.base + Vec3.Up * GUIDE_HEIGHT_METERS)
@@ -207,61 +230,143 @@ class MeasureEngine(
             density = density,
         )
 
+        logDiagnostics(frame, cameraPosition, hits, reticle, draft)
+
         state.value = ArFrameState(
             tracking = TrackingStatus.Tracking,
-            surface = surfaceLock.level?.let { SurfaceStatus.Ready(it) }
-                ?: SurfaceStatus.Searching(surfaceLock.searchProgress),
+            surface = if (aimSolver.hasSurface) SurfaceStatus.Ready else SurfaceStatus.Searching,
             reticle = reticle,
             viewport = viewport,
             trackerResets = trackerResets,
+            pinPositions = pinPositions,
         )
     }
 
-    /**
-     * Hit-tests the screen centre, feeds what it finds to the [SurfaceLock] and returns the point
-     * on a detected horizontal plane, if there is one.
-     */
-    private fun learnSurfaceAtCenter(frame: Frame, cameraY: Float): Vec3? {
-        var pointY: Float? = null
-        for (hit in frame.hitTest(viewportWidth / 2f, viewportHeight / 2f)) {
-            when (val trackable = hit.trackable) {
-                is Plane -> if (
-                    trackable.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
-                    trackable.trackingState == TrackingState.TRACKING &&
-                    trackable.isPoseInPolygon(hit.hitPose)
-                ) {
-                    val pose = hit.hitPose
-                    surfaceLock.offerPlane(pose.ty(), cameraY, trackable.extentX * trackable.extentZ)
-                    return Vec3(pose.tx(), pose.ty(), pose.tz())
+    /** The aiming point under [constraint]; remembers which trackable it is on. */
+    private fun solveAim(ray: Ray, hits: List<HitResult>, constraint: ReticleConstraint): Pair<Vec3, ReticleKind>? {
+        val usable = hits.mapNotNull { hit -> surfaceHitOf(hit)?.let { it to hit.trackable } }
+        var trackable: Trackable? = null
+
+        val result: Pair<Vec3, ReticleKind>? = when (constraint) {
+            ReticleConstraint.Free -> aimSolver.solve(ray, usable.map { it.first })?.let { aim ->
+                if (aim.source != Aim.Source.EXTENDED_PLANE) {
+                    trackable = usable.firstOrNull { it.first.point == aim.point }?.second
                 }
-
-                is Point -> if (pointY == null) pointY = hit.hitPose.ty()
+                val kind = if (aim.source == Aim.Source.PLANE) ReticleKind.ON_DETECTED_PLANE else ReticleKind.ON_SURFACE
+                aim.point to kind
             }
-        }
-        pointY?.let { surfaceLock.offerPoint(it, cameraY) }
-        return null
-    }
 
-    private fun solveReticle(ray: Ray, planeHit: Vec3?, constraint: ReticleConstraint): Pair<Vec3, ReticleKind>? =
-        when (constraint) {
+            is ReticleConstraint.HorizontalPlane -> {
+                // Every corner of an area stays in the plane of the first one.
+                val onSamePlane = usable.firstOrNull { (hit, _) ->
+                    hit.kind == SurfaceHit.Kind.PLANE && abs(hit.point.y - constraint.y) < SAME_PLANE_METERS
+                }
+                if (onSamePlane != null) {
+                    trackable = onSamePlane.second
+                    onSamePlane.first.point to ReticleKind.ON_DETECTED_PLANE
+                } else {
+                    ray.intersectHorizontalPlane(constraint.y)?.let { it to ReticleKind.ON_SURFACE }
+                }
+            }
+
             is ReticleConstraint.VerticalLine ->
                 ray.closestPointOnVerticalLine(constraint.base)
                     ?.takeIf { it.y >= constraint.base.y }
                     ?.let { it to ReticleKind.ON_VERTICAL_GUIDE }
-
-            is ReticleConstraint.HorizontalPlane ->
-                if (planeHit != null && abs(planeHit.y - constraint.y) < SAME_PLANE_METERS) {
-                    planeHit to ReticleKind.ON_DETECTED_PLANE
-                } else {
-                    ray.intersectHorizontalPlane(constraint.y)?.let { it to ReticleKind.ON_SURFACE }
-                }
-
-            ReticleConstraint.Free ->
-                planeHit?.let { it to ReticleKind.ON_DETECTED_PLANE }
-                    ?: surfaceLock.level?.let { level ->
-                        ray.intersectHorizontalPlane(level.y)?.let { it to ReticleKind.ON_SURFACE }
-                    }
         }
+        val inReach = result?.takeIf { it.first.distanceTo(ray.origin) in MIN_REACH_METERS..MAX_REACH_METERS }
+        aimedPoint = inReach?.first
+        aimedTrackable = if (inReach != null) trackable else null
+        return inReach
+    }
+
+    /** A hit worth aiming at, as plain data; null for anything else. */
+    private fun surfaceHitOf(hit: HitResult): SurfaceHit? {
+        val pose = hit.hitPose
+        val point = Vec3(pose.tx(), pose.ty(), pose.tz())
+        return when (val trackable = hit.trackable) {
+            is Plane -> if (
+                trackable.trackingState == TrackingState.TRACKING &&
+                trackable.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
+                trackable.subsumedBy == null &&
+                trackable.isPoseInPolygon(pose)
+            ) SurfaceHit(point, SurfaceHit.Kind.PLANE) else null
+
+            is Point -> if (
+                trackable.trackingState == TrackingState.TRACKING &&
+                trackable.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL
+            ) SurfaceHit(point, SurfaceHit.Kind.FEATURE_POINT) else null
+
+            else -> null
+        }
+    }
+
+    /**
+     * Keeps one anchor per pin of [draft]: a new pin gets an anchor on the trackable the lens was
+     * on when it was placed (or a free anchor), a removed pin releases its anchor. Returns where
+     * each tracked anchor is now, by pin id.
+     */
+    private fun followAnchors(session: Session, draft: Draft): Map<Long, Vec3> {
+        if (anchors.isNotEmpty()) {
+            val ids = draft.pins.mapTo(HashSet()) { it.id }
+            anchors.keys.filter { it !in ids }.forEach { id -> anchors.remove(id)?.detach() }
+        }
+        if (draft.pins.isEmpty()) return emptyMap()
+
+        val positions = HashMap<Long, Vec3>(draft.pins.size)
+        for (pin in draft.pins) {
+            val anchor = anchors[pin.id]
+                ?: createAnchor(session, pin.position)?.also { anchors[pin.id] = it }
+                ?: continue
+            if (anchor.trackingState == TrackingState.TRACKING) {
+                val pose = anchor.pose
+                positions[pin.id] = Vec3(pose.tx(), pose.ty(), pose.tz())
+            }
+        }
+        return positions
+    }
+
+    private fun createAnchor(session: Session, at: Vec3): Anchor? {
+        val pose = Pose.makeTranslation(at.x, at.y, at.z)
+        val trackable = aimedTrackable
+        val aimed = aimedPoint
+        val onTrackable = if (trackable != null && aimed != null && aimed.distanceTo(at) < ATTACH_TOLERANCE_METERS) {
+            runCatching { trackable.createAnchor(pose) }.getOrNull()
+        } else {
+            null
+        }
+        return onTrackable ?: runCatching { session.createAnchor(pose) }.getOrNull()
+    }
+
+    private fun forgetAnchors() {
+        anchors.values.forEach { runCatching { it.detach() } }
+        anchors.clear()
+    }
+
+    /**
+     * Once a second, what ARCore offers and what the engine made of it. Off by default; turn it on
+     * with `adb shell setprop log.tag.MistarAR DEBUG` and read it with `adb logcat -s MistarAR`.
+     */
+    private fun logDiagnostics(frame: Frame, camera: Vec3, hits: List<HitResult>, reticle: Reticle?, draft: Draft) {
+        if (!Log.isLoggable(TAG, Log.DEBUG)) return
+        val now = frame.timestamp
+        if (now - lastDiagnosticsNs < 1_000_000_000L) return
+        lastDiagnosticsNs = now
+        val cloud = frame.acquirePointCloud().use { it.points.remaining() / 4 }
+        Log.d(
+            TAG,
+            "cam=(%.2f,%.2f,%.2f) cloud=%d hits[plane=%d point=%d] lastPlaneY=%s reticle=%s dist=%s pins=%s".format(
+                camera.x, camera.y, camera.z, cloud,
+                hits.count { it.trackable is Plane }, hits.count { it.trackable is Point },
+                aimSolver.lastPlaneY?.let { "%.2f".format(it) },
+                reticle?.kind,
+                reticle?.let { "%.2f".format(it.world.distanceTo(camera)) },
+                draft.pins.joinToString(prefix = "[", postfix = "]") {
+                    "(%.2f,%.2f,%.2f)".format(it.position.x, it.position.y, it.position.z)
+                },
+            ),
+        )
+    }
 
     private fun limitedStatus(reason: TrackingFailureReason): TrackingStatus = when (reason) {
         TrackingFailureReason.NONE -> TrackingStatus.Initializing
@@ -273,14 +378,19 @@ class MeasureEngine(
     }
 
     private companion object {
+        const val TAG = "MistarAR"
         const val NEAR_CLIP_METERS = 0.05f
         const val FAR_CLIP_METERS = 100f
 
-        /** Beyond this, phone AR is guessing; the reticle hides rather than showing a fake number. */
+        /** Matches [AimSolver.Config]: closer is a misread, farther is beyond phone AR accuracy. */
+        const val MIN_REACH_METERS = 0.08f
         const val MAX_REACH_METERS = 8f
 
         /** A detected plane within this of the area's plane is the same surface. */
         const val SAME_PLANE_METERS = 0.03f
+
+        /** A new pin this close to last frame's aim is attached to the trackable it was on. */
+        const val ATTACH_TOLERANCE_METERS = 0.05f
 
         /** How tall the height guide is drawn. */
         const val GUIDE_HEIGHT_METERS = 3f

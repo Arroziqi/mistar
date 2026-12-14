@@ -20,7 +20,7 @@ object MistarColors {
     /** Secondary accent for areas and the height pole. */
     val Aqua = Color(0xFF5ED6E8)
 
-    /** Warnings: estimated surface, weak tracking. */
+    /** Warnings: weak tracking. */
     val Amber = Color(0xFFFFB648)
     val Coral = Color(0xFFFF6B5E)
 

@@ -33,9 +33,11 @@ sequenceDiagram
 
     loop every camera frame
         GL->>GL: session.update(), draw camera
-        GL->>GL: solve reticle with this frame's matrices
+        GL->>GL: hit-test the centre, AimSolver picks the reticle
+        GL->>GL: move pins to their anchors' poses
         GL->>GL: OverlayLayout.build(draft, reticle) and draw pins, lines, lens
         GL-->>VM: ArFrameState (StateFlow)
+        VM->>VM: draft.withPinPositions(frame.pinPositions)
         VM->>VM: MeasureReducer.reduce(frame, draft, unit)
         VM-->>UI: MeasureUiState (readout, hints, buttons)
     end
@@ -51,7 +53,7 @@ sequenceDiagram
 |---|---|---|
 | What the user measured (`Draft`) | `MeasureViewModel` | One source of truth, survives the screen, immutable and testable. |
 | Drawing pins and lines | `MeasureEngine` | Must use the same frame's matrices as the camera image, or pins lag and wander. |
-| Surface height, tracking guard | `MeasureEngine` | Updated every frame from ARCore data. |
+| Aim, pin anchors, tracking guard | `MeasureEngine` | Updated every frame from ARCore data. Anchored pin positions flow back to the ViewModel through `ArFrameState.pinPositions`. |
 | Saved measurements | `MeasurementRepository` | Persisted as 3D points, so units and summaries can be recomputed later. |
 
 ### Threading
@@ -94,7 +96,7 @@ build time and indirection without removing real complexity. See
 
 | Suite | What it covers |
 |---|---|
-| `:core:measure` | Ray–plane and ray–line maths, projection round trips, Newell area on tilted polygons, surface lock fallbacks, jump detection, draft rules (snap-to-close, spacing, undo), every unit format. |
+| `:core:measure` | Ray–plane and ray–line maths, projection round trips, Newell area on tilted polygons, aim selection (plane, feature point, extended plane), jump detection, draft rules (snap-to-close, spacing, undo, anchor refinement), every unit format. |
 | `:core:data` | Round trip through the JSON file, rename/delete, corrupt file recovery. |
 | `:feature:measure` | The reducer: live readouts, close-shape hint, closed area summary, tracking states, constraints. |
 | `:core:measure` overlay | `OverlayLayout`: live segment and label, snap-to-close highlight, closed outlines, points behind the camera. |

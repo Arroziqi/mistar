@@ -286,7 +286,7 @@ private fun PlaceButton(enabled: Boolean, onClick: () -> Unit) {
 
 private fun toneOf(status: Status): PillTone = when (status) {
     Status.READY -> PillTone.Good
-    Status.ESTIMATED_SURFACE, Status.MOVING_TOO_FAST, Status.TOO_DARK, Status.LOW_DETAIL -> PillTone.Warning
+    Status.MOVING_TOO_FAST, Status.TOO_DARK, Status.LOW_DETAIL -> PillTone.Warning
     Status.LOST, Status.CAMERA_UNAVAILABLE -> PillTone.Error
     Status.STARTING, Status.SEARCHING -> PillTone.Neutral
 }

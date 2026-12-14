@@ -71,6 +71,26 @@ data class Draft(
     /** The same draft in another mode, starting empty: pins of one mode mean nothing in another. */
     fun switchedTo(newMode: MeasureMode): Draft = if (newMode == mode) this else Draft(newMode)
 
+    /**
+     * The same draft with pins moved to [positions] (by pin id), as ARCore refines the anchors
+     * behind them. Pins without an entry, or that moved less than [epsilonMeters], stay put; when
+     * nothing moved the very same draft is returned, so callers can skip work.
+     */
+    fun withPinPositions(positions: Map<Long, Vec3>, epsilonMeters: Float = 0.001f): Draft {
+        if (positions.isEmpty()) return this
+        var moved = false
+        val next = pins.map { pin ->
+            val refined = positions[pin.id]
+            if (refined == null || refined.distanceTo(pin.position) < epsilonMeters) {
+                pin
+            } else {
+                moved = true
+                pin.copy(position = refined)
+            }
+        }
+        return if (moved) copy(pins = next) else this
+    }
+
     /** The draft as it would be with a pin at [candidate]: drives the live readout while aiming. */
     fun preview(candidate: Vec3): Draft =
         if (!acceptsPins || isEmpty) this else copy(pins = pins + Pin(PREVIEW_PIN_ID, candidate))
