@@ -67,6 +67,12 @@ class MeasureViewModel(
             draft.map(MeasureReducer::constraintFor).distinctUntilChanged().collect(session::setConstraint)
         }
         viewModelScope.launch {
+            // Pins follow their anchors as ARCore corrects its map, so the numbers stay true.
+            session.frames.map { it.pinPositions }.distinctUntilChanged().collect { positions ->
+                draft.update { it.withPinPositions(positions) }
+            }
+        }
+        viewModelScope.launch {
             // A tracker reset moves the world under existing pins: start the measurement over.
             session.frames.map { it.trackerResets }.distinctUntilChanged().drop(1).collect {
                 if (!draft.value.isEmpty) {

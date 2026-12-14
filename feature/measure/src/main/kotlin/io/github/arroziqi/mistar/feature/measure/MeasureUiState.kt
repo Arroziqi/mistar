@@ -21,7 +21,7 @@ data class MeasureUiState(
     val canSave: Boolean = false,
     val showsCloseAction: Boolean = false,
 ) {
-    enum class Status { STARTING, SEARCHING, READY, ESTIMATED_SURFACE, MOVING_TOO_FAST, TOO_DARK, LOW_DETAIL, LOST, CAMERA_UNAVAILABLE }
+    enum class Status { STARTING, SEARCHING, READY, MOVING_TOO_FAST, TOO_DARK, LOW_DETAIL, LOST, CAMERA_UNAVAILABLE }
 
     enum class Hint {
         MOVE_PHONE, AIM_AT_SURFACE,

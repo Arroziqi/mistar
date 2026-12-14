@@ -14,30 +14,34 @@ them once into a view-projection matrix and wraps it in a
 - `rayThrough(x, y)` does the reverse. It un-projects the pixel at the near and far clip planes with
   the inverted matrix and returns the ray between them. `centerRay()` is the aiming ray.
 
-## 2. Finding the surface height
+## 2. Aiming
 
-Pins should land on a real surface even where ARCore has not mapped a plane yet. The
-[`SurfaceLock`](../core/measure/src/main/kotlin/io/github/arroziqi/mistar/core/measure/geometry/SurfaceLock.kt)
-keeps one height `y` for the surface being measured. Its sources, from most to least trusted:
+The aim is whatever ARCore actually found under the lens. Each frame the engine hit-tests the screen
+centre and keeps two kinds of hit: a point inside the polygon of a tracked, upward-facing plane, and
+a tracked feature point with an estimated surface normal.
+[`AimSolver`](../core/measure/src/main/kotlin/io/github/arroziqi/mistar/core/measure/geometry/AimSolver.kt)
+then picks, in order of trust:
 
-| Source | When | How |
+| Source | When | Lens |
 |---|---|---|
-| Detected plane | A horizontal, upward-facing plane is hit at the screen centre | Its height, if it is large enough and a plausible distance below the camera |
-| Feature points | No plane yet, but feature points are hit | The median height of the last 10 samples, once 6 of them agree within 3 cm |
-| Estimate | Nothing found after 600 tracked frames (about 20 s at 30 fps) | 1.3 m below the camera (a phone held at chest height) |
+| Detected plane | A plane is under the lens | Solid |
+| Feature point | No plane under the lens, but a feature point is | Dashed |
+| Extended plane | Nothing under the lens; a plane was aimed at before | Dashed: the ray meets **that** plane's height past its mapped edge |
 
-A better source always replaces a worse one, and the status pill tells the user which one is in use.
+There is no single surface height for the whole scene and no guessed height. A laptop on a desk has
+surfaces a few centimetres apart, and one shared height would drop pins on the wrong one
+([ADR 0006](adr/0006-aim-at-hits-and-anchor-pins.md)). Until a plane has been aimed at, the status pill
+says the app is still searching.
 
-## 3. Aiming
+Hits closer than 8 cm to the lens are ignored as misreads, and the reticle hides beyond 8 m, where
+phone tracking error is larger than the thing being measured.
 
-Mistar does not use `Frame.hitTest` for the aiming point. Hit tests only return points on mapped
-geometry, so the lens would vanish whenever it moves past the edge of a detected plane. Instead the
-engine intersects its own centre ray with geometry chosen by a `ReticleConstraint`:
+Once a measurement has started, a `ReticleConstraint` can narrow the aim:
 
 | Constraint | Used when | Maths |
 |---|---|---|
-| `Free` | Nothing placed yet, or distance mode | Detected plane hit if there is one, else ray ∩ horizontal plane at the locked height |
-| `HorizontalPlane(y)` | Area mode after the first corner | Ray ∩ plane `y`, so every corner lies in one plane and the area is exact for that plane |
+| `Free` | Nothing placed yet, or distance mode | `AimSolver`, as above |
+| `HorizontalPlane(y)` | Area mode after the first corner | A plane hit at the same height if there is one, else ray ∩ plane `y`, so every corner lies in one plane |
 | `VerticalLine(base)` | Height mode after the base pin | Closest point on the vertical line through the base to the ray |
 
 [`Ray.intersectHorizontalPlane`](../core/measure/src/main/kotlin/io/github/arroziqi/mistar/core/measure/geometry/Ray.kt)
@@ -49,9 +53,7 @@ pair of closest points between the two lines. The point on the pole is the aim. 
 feel natural: tilting the phone up slides the lens up the pole, even though the ray never exactly
 touches it.
 
-The reticle hides beyond 8 m, where phone tracking error is larger than the thing being measured.
-
-## 4. Pins
+## 3. Pins
 
 When the user taps **+**, the ViewModel asks the immutable
 [`Draft`](../core/measure/src/main/kotlin/io/github/arroziqi/mistar/core/measure/draft/Draft.kt)
@@ -63,22 +65,24 @@ whether the point is acceptable:
   small shapes from closing by accident.
 - **Full:** height takes exactly two pins.
 
-An accepted pin is a fixed point in ARCore's world coordinates. Mistar does not use ARCore anchors
-for pins: an anchor placed where ARCore has not mapped geometry yet keeps being corrected as the
-map changes, and on a phone that reads as pins wandering
-([ADR 0005](adr/0005-draw-overlay-in-the-camera-frame.md)).
+An accepted pin is backed by an ARCore anchor, created on the plane or feature point the lens was on
+when it was placed (a free anchor otherwise). ARCore keeps correcting its map while the phone moves,
+by tens of centimetres on a plain surface, and it moves anchors with every correction. Each frame the
+engine moves every pin to its anchor's pose and publishes the positions in `ArFrameState.pinPositions`;
+the ViewModel folds them into the draft with `Draft.withPinPositions`, so the numbers follow the pins.
+Moves under a millimetre are ignored, so a still scene does not churn the UI.
 
-## 5. Tracking jumps
+## 4. Tracking jumps
 
 Sometimes ARCore relocalises and the whole world shifts. Pins placed before that are no longer in
 the right place.
 [`TrackingGuard`](../core/measure/src/main/kotlin/io/github/arroziqi/mistar/core/measure/geometry/TrackingGuard.kt)
 watches the camera position. A jump of more than 30 cm in one frame (plus 6 cm per frame of lost
-tracking in between) counts as a reset. The engine then releases the surface lock, and the
-ViewModel clears the pins and tells the user to measure again. A silently wrong number is worse than
+tracking in between) counts as a reset: anchors cannot repair a world that was replaced. The engine
+forgets the plane it was extending, and the ViewModel clears the pins and tells the user to measure again. A silently wrong number is worse than
 none.
 
-## 6. The numbers
+## 5. The numbers
 
 [`Readout.of(draft)`](../core/measure/src/main/kotlin/io/github/arroziqi/mistar/core/measure/draft/Readout.kt)
 computes everything from the pins' 3D positions:
@@ -93,7 +97,7 @@ computes everything from the pins' 3D positions:
 turns metres into the chosen unit. Feet and inches are rounded once, to tenths of an inch, before
 being split, so a value never shows as `4′ 12.0″`.
 
-## 7. Drawing
+## 6. Drawing
 
 Everything is drawn with OpenGL, in the same frame and with the same matrices as the camera image,
 so pins stay glued to the scene however fast the phone moves.

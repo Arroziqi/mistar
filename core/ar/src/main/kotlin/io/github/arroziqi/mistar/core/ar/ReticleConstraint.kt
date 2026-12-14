@@ -7,7 +7,7 @@ import io.github.arroziqi.mistar.core.measure.model.Vec3
  * the engine itself knows nothing about measuring modes.
  */
 sealed interface ReticleConstraint {
-    /** Any detected plane, else the locked surface level. */
+    /** Whatever is under the lens: a detected plane, a feature point, or the last plane extended. */
     data object Free : ReticleConstraint
 
     /** Stay on the horizontal plane at [y], so every corner of an area lies in one plane. */

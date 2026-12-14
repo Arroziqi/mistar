@@ -1,6 +1,7 @@
 # 0005. Draw the overlay in the camera frame, with fixed world points
 
-**Status:** accepted. Supersedes [0002](0002-compose-overlay-instead-of-gl.md).
+**Status:** accepted. Supersedes [0002](0002-compose-overlay-instead-of-gl.md). The decision to keep
+pins as fixed world points is superseded by [0006](0006-aim-at-hits-and-anchor-pins.md).
 
 ## Context
 

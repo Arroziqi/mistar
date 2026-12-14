@@ -9,6 +9,22 @@ import org.junit.Test
 
 class DraftTest {
 
+    @Test
+    fun `pins follow their refined anchor positions`() {
+        val draft = Draft(MeasureMode.DISTANCE).add(0f, 0f).add(1f, 0f)
+        val moved = draft.withPinPositions(mapOf(1L to Vec3(1.05f, 0f, 0f)))
+        assertEquals(Vec3(0f, 0f, 0f), moved.pins[0].position)
+        assertEquals(Vec3(1.05f, 0f, 0f), moved.pins[1].position)
+        assertEquals(listOf(0L, 1L), moved.pins.map { it.id })
+    }
+
+    @Test
+    fun `sub-millimetre anchor noise leaves the draft untouched`() {
+        val draft = Draft(MeasureMode.DISTANCE).add(0f, 0f)
+        assertTrue(draft.withPinPositions(mapOf(0L to Vec3(0.0004f, 0f, 0f))) === draft)
+        assertTrue(draft.withPinPositions(mapOf(7L to Vec3(3f, 0f, 0f))) === draft)
+    }
+
     private fun Draft.add(x: Float, z: Float, y: Float = 0f): Draft {
         val result = place(Vec3(x, y, z), id = pins.size.toLong())
         return when (result) {

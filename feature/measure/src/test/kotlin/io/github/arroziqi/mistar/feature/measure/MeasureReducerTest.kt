@@ -9,8 +9,6 @@ import io.github.arroziqi.mistar.core.ar.TrackingStatus
 import io.github.arroziqi.mistar.core.measure.draft.Draft
 import io.github.arroziqi.mistar.core.measure.draft.Placement
 import io.github.arroziqi.mistar.core.measure.geometry.ScreenPoint
-import io.github.arroziqi.mistar.core.measure.geometry.SurfaceLevel
-import io.github.arroziqi.mistar.core.measure.geometry.SurfaceSource
 import io.github.arroziqi.mistar.core.measure.model.MeasureMode
 import io.github.arroziqi.mistar.core.measure.model.Vec3
 import io.github.arroziqi.mistar.core.measure.units.LengthUnit
@@ -25,7 +23,7 @@ import org.junit.Test
 class MeasureReducerTest {
 
     private val cm = MeasureFormatter(LengthUnit.CENTIMETER)
-    private val surface = SurfaceStatus.Ready(SurfaceLevel(0f, SurfaceSource.DETECTED_PLANE))
+    private val surface = SurfaceStatus.Ready
 
     private fun Draft.add(vararg points: Vec3): Draft = points.foldIndexed(this) { i, d, p ->
         (d.place(p, i.toLong()) as Placement.Added).draft
@@ -74,14 +72,6 @@ class MeasureReducerTest {
 
         assertEquals(Status.STARTING, state.status)
         assertFalse(state.canPlace)
-    }
-
-    @Test
-    fun `an estimated surface is flagged`() {
-        val draft = Draft(MeasureMode.DISTANCE)
-        val f = frame(draft, aim = Vec3(0f, 0f, -1f))
-            .copy(surface = SurfaceStatus.Ready(SurfaceLevel(-1.3f, SurfaceSource.ESTIMATED)))
-        assertEquals(Status.ESTIMATED_SURFACE, MeasureReducer.reduce(f, draft, cm).status)
     }
 
     @Test
