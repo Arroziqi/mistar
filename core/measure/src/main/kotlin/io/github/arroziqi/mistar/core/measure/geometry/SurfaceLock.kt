@@ -42,7 +42,9 @@ class SurfaceLock(private val config: Config = Config()) {
         val requiredPoints: Int = 6,
         val pointWindow: Int = 10,
         val pointToleranceMeters: Float = 0.03f,
-        val estimateAfterFrames: Int = 240,
+        // About 20 s at 30 fps: plane detection on an ordinary table takes 5–15 s, and a pin placed on a
+        // guessed level is wrong, so the guess must not win that race.
+        val estimateAfterFrames: Int = 600,
         val assumedCameraHeightMeters: Float = 1.3f,
     )
 

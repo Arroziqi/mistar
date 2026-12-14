@@ -24,7 +24,7 @@ keeps one height `y` for the surface being measured. Its sources, from most to l
 |---|---|---|
 | Detected plane | A horizontal, upward-facing plane is hit at the screen centre | Its height, if it is large enough and a plausible distance below the camera |
 | Feature points | No plane yet, but feature points are hit | The median height of the last 10 samples, once 6 of them agree within 3 cm |
-| Estimate | Nothing found after 240 tracked frames (about 8 s at 30 fps) | 1.3 m below the camera (a phone held at chest height) |
+| Estimate | Nothing found after 600 tracked frames (about 20 s at 30 fps) | 1.3 m below the camera (a phone held at chest height) |
 
 A better source always replaces a worse one, and the status pill tells the user which one is in use.
 
