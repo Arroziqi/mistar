@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The launcher icon, animated for the splash screen: the tape slides out from its left end and the
+  tick marks follow, like a tape measure being pulled.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <group android:pivotX="54" android:pivotY="54" android:rotation="-35">
+                <group
+                    android:name="tape"
+                    android:pivotX="24"
+                    android:pivotY="56"
+                    android:scaleX="0.18">
+                    <path
+                        android:fillColor="@color/volt"
+                        android:pathData="M28,48h52a4,4 0,0 1,4 4v8a4,4 0,0 1,-4 4h-52a4,4 0,0 1,-4 -4v-8a4,4 0,0 1,4 -4z" />
+                    <path
+                        android:name="ticks"
+                        android:fillAlpha="0"
+                        android:fillColor="@color/ink"
+                        android:pathData="M34,48h2v8h-2zM42,48h2v5h-2zM50,48h2v8h-2zM58,48h2v5h-2zM66,48h2v8h-2zM74,48h2v5h-2z" />
+                </group>
+            </group>
+            <path
+                android:fillColor="#FFF4F6F8"
+                android:pathData="M54,54m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+        </vector>
+    </aapt:attr>
+
+    <target android:name="tape">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="650"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="scaleX"
+                android:valueFrom="0.18"
+                android:valueTo="1" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="ticks">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="250"
+                android:propertyName="fillAlpha"
+                android:startOffset="500"
+                android:valueFrom="0"
+                android:valueTo="1" />
+        </aapt:attr>
+    </target>
+</animated-vector>
