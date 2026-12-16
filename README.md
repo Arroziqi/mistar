@@ -70,6 +70,12 @@ More detail:
 - [docs/AR_PIPELINE.md](docs/AR_PIPELINE.md): how a camera frame becomes a measurement.
 - [docs/adr](docs/adr): the decisions behind the design, and the alternatives that were rejected.
 
+## Download
+
+Get the APK from the [latest release](https://github.com/Arroziqi/mistar/releases/latest) and open it on an
+[ARCore-supported phone](https://developers.google.com/ar/devices) with Android 8.0 or newer. Android asks
+you to allow installs from your browser or file manager the first time.
+
 ## Build and run
 
 Requirements: Android Studio (or JDK 17+ and the Android SDK) and an
