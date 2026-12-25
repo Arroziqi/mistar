@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mistar: an AR tape measure for Android</title>
+<meta name="description" content="Point the phone, drop pins, read the number. Mistar measures distance, area and height with ARCore. Try the measuring rules in a 3D scene in your browser.">
+<link rel="canonical" href="https://arroziqi.github.io/mistar/">
+<meta name="theme-color" content="#C8F560">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mistar">
+<meta property="og:title" content="Mistar: an AR tape measure for Android">
+<meta property="og:description" content="Point the phone, drop pins, read the number. Try the measuring rules in your browser.">
+<meta property="og:url" content="https://arroziqi.github.io/mistar/">
+<meta property="og:image" content="https://arroziqi.github.io/mistar/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A desk scene with its front edge measured at 140.0 cm, next to the words: Drop a pin. Read the number.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/demo.js"></script>
+<script type="module" src="js/page.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="hero">
+  <header class="bar wrap">
+    <a class="brand" href="#top"><img src="assets/icon.svg" alt="" width="36" height="36">Mistar</a>
+    <nav aria-label="Main">
+      <a href="#app">The app</a>
+      <a href="#fixes">Field fixes</a>
+      <a href="#architecture">Architecture</a>
+      <a href="https://github.com/Arroziqi/mistar">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap opening">
+    <div class="pitch" id="top">
+      <h1>Drop a&nbsp;pin. Read the number.</h1>
+      <p>Mistar turns an Android phone into a tape measure. It uses ARCore to measure distance, area and height through the camera.</p>
+      <div class="actions">
+        <a class="button solid" href="https://github.com/Arroziqi/mistar/releases/latest">Download APK</a>
+        <a class="button" href="https://github.com/Arroziqi/mistar">View source</a>
+      </div>
+      <p class="fine">Android 8.0 or newer, on an <a href="https://developers.google.com/ar/devices">ARCore-supported phone</a>.</p>
+    </div>
+
+    <section class="demo" aria-label="Interactive demo">
+      <div class="stage" id="stage">
+        <div class="stage-top">
+          <div class="modes" role="group" aria-label="Measuring mode">
+            <button type="button" data-mode="distance" aria-pressed="true">Distance</button>
+            <button type="button" data-mode="area" aria-pressed="false">Area</button>
+            <button type="button" data-mode="height" aria-pressed="false">Height</button>
+          </div>
+          <label class="unit"><span class="sr">Unit</span>
+            <select id="unit">
+              <option value="m">m</option>
+              <option value="cm" selected>cm</option>
+              <option value="mm">mm</option>
+              <option value="ft">ft in</option>
+              <option value="in">in</option>
+            </select>
+          </label>
+        </div>
+        <div class="viewport">
+          <canvas id="view" aria-hidden="true"></canvas>
+          <canvas id="overlay" tabindex="0" role="application" aria-label="3D room with a desk, a rug and a carton" aria-describedby="keys"></canvas>
+          <span class="sim">Browser simulation</span>
+          <div class="camera" role="group" aria-label="Camera">
+            <button type="button" id="turn-left" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg></button>
+            <button type="button" id="turn-right" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6"/></svg></button>
+            <button type="button" id="zoom-in" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+            <button type="button" id="zoom-out" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+          </div>
+          <p class="fallback">This demo needs WebGL 2, which this browser does not offer. The <a href="#app">app screens below</a> show the real thing.</p>
+        </div>
+        <div class="stage-bottom">
+          <div class="readout">
+            <output id="headline">140.0 cm</output>
+            <dl id="details"></dl>
+            <p id="hint">Drop a pin anywhere to measure for yourself.</p>
+          </div>
+          <div class="controls">
+            <button type="button" id="clear">Clear</button>
+            <button type="button" id="undo">Undo</button>
+            <button type="button" id="example">Show me</button>
+            <button type="button" id="drop" class="drop">Drop pin</button>
+          </div>
+        </div>
+        <p class="sr" id="live" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+  <div class="tape-edge" aria-hidden="true"><div id="tape-numbers"></div></div>
+</div>
+
+<section class="about-demo wrap" aria-labelledby="demo-title">
+  <div>
+    <h2 id="demo-title">What is real in this demo</h2>
+    <p>The room above is a <strong>simulation in your browser</strong>. It uses no camera and no AR. What it shares with the app is the measuring logic: the same aiming, pin and area rules, <a href="https://github.com/Arroziqi/mistar/blob/main/site/js/measure.js">ported to JavaScript</a> from the Kotlin module that does the maths in the app.</p>
+    <p>Here every surface is known exactly, so the numbers come out exact. A phone has to work its surfaces out from the camera, so its readings are estimates. One more difference: here the lens moves and snaps to nearby corners. In the app the lens stays in the centre, you move the phone, and nothing snaps to corners.</p>
+  </div>
+  <div class="aside">
+    <h3>Check yourself</h3>
+    <ul class="sizes" id="sizes"></ul>
+    <h3>Controls</h3>
+    <p id="keys">Click or tap to drop a pin, drag to turn the room. On a keyboard, focus the room, then use the arrow keys to move the lens, Enter to drop a pin, Backspace to undo, C to clear, Shift with arrows to turn, plus and minus to zoom.</p>
+  </div>
+</section>
+
+<section id="app" class="ink" aria-labelledby="app-title">
+  <div class="wrap">
+    <h2 id="app-title">The real thing, on a real desk</h2>
+    <p class="lead">Recorded on a phone while measuring a laptop.</p>
+    <div class="shots">
+      <figure>
+        <div class="phone"><video id="clip" muted loop playsinline preload="metadata" poster="assets/app-area.jpg" width="540" height="1040" aria-label="Screen recording: the last corner of a laptop is pinned, the outline closes and the app reads 0.06 square metres"><source src="assets/app-area.mp4" type="video/mp4"></video></div>
+        <figcaption><h3>Area</h3><p>Pin each corner, then return to the first one to close the shape. You get area, perimeter and every edge.</p><button type="button" id="clip-toggle" class="link">Play clip</button></figcaption>
+      </figure>
+      <figure>
+        <div class="phone"><img src="assets/app-distance.jpg" width="720" height="1386" loading="lazy" alt="Mistar in distance mode: a dashed line runs along a laptop to the lens, reading 29.9 cm"></div>
+        <figcaption><h3>Distance</h3><p>Drop a pin, move, drop another. Keep going for a path. The number follows the lens while you aim.</p></figcaption>
+      </figure>
+      <figure>
+        <div class="phone"><img src="assets/app-height.jpg" width="720" height="1386" loading="lazy" alt="Mistar in height mode: a blue lens slides up from a pin at the base of a laptop screen, reading 10.3 cm"></div>
+        <figcaption><h3>Height</h3><p>Pin the base, then tilt up. The lens turns blue and slides along a vertical guide to the top.</p></figcaption>
+      </figure>
+    </div>
+    <p class="note">Saved measurements keep their 3D points, not a formatted result. Change the unit and the whole history follows.</p>
+  </div>
+</section>
+
+<section class="rules wrap" aria-labelledby="rules-title">
+  <h2 id="rules-title">The distances the app watches for</h2>
+  <p class="lead">Small rules decide whether a number can be trusted. The tape is drawn to scale.</p>
+  <div class="tape">
+    <div class="blade" aria-hidden="true"><span style="--at:5">5</span><span style="--at:10">10</span><span style="--at:15">15</span><span style="--at:20">20</span><span style="--at:25">25</span><span style="--at:30">30</span></div>
+    <ol>
+      <li style="--at:1"><b>1 cm</b><p>Two pins closer than this count as a double tap. The second one is refused.</p></li>
+      <li style="--at:8"><b>8 cm</b><p>A surface nearer to the lens than this is treated as a misread.</p></li>
+      <li style="--at:20"><b>20 cm</b><p>Close enough to the first corner to close a shape, but never more than 35% of its shortest edge.</p></li>
+      <li style="--at:30"><b>30 cm</b><p>A camera jump beyond this in one frame means tracking was reset. The pins are cleared.</p></li>
+    </ol>
+  </div>
+  <p class="note">Off this tape: past <strong>8 m</strong> the lens hides, because phone tracking error grows larger than most things worth measuring.</p>
+</section>
+
+<section id="fixes" class="fixes" aria-labelledby="fixes-title">
+  <div class="wrap">
+    <h2 id="fixes-title">Why the pins wandered, and what fixed them</h2>
+    <p class="lead">On a Galaxy A55 the first version placed pins that floated and slid. Four separate causes came out of testing on the phone. Move the sliders to see three of them. The drawings are illustrations, not recordings.</p>
+
+    <article>
+      <div class="story">
+        <h3>The drawing arrived late</h3>
+        <p>Pins were drawn in Compose, on top of the camera view. The two reach the screen by different paths, so the overlay ran one to three frames behind and every movement dragged the pins along.</p>
+        <p class="fix"><b>Fix</b> OpenGL now draws the pins right after the camera image, in the same frame and with the same matrices.</p>
+        <a href="https://github.com/Arroziqi/mistar/blob/main/docs/adr/0005-draw-overlay-in-the-camera-frame.md">Decision record 0005</a>
+      </div>
+      <figure class="fig">
+        <svg viewBox="0 0 480 300" role="img" aria-label="A box seen while the phone moves. The pins sit further from its corners the later the overlay arrives.">
+          <g class="ghost"><path d="M120 110h170v100H120z"/></g>
+          <path class="thing" d="M120 110l34-34h170v100l-34 34z"/><path class="thing-front" d="M120 110h170v100H120z"/><path class="edge" d="M290 110l34-34"/>
+          <g id="lag-overlay"><path class="halo" d="M120 110h170"/><path class="measure" d="M120 110h170"/><g class="pin"><circle cx="120" cy="110" r="10"/><circle cx="120" cy="110" r="3.5"/></g><g class="pin"><circle cx="290" cy="110" r="10"/><circle cx="290" cy="110" r="3.5"/></g></g>
+          <path class="move" d="M200 258h-64m0 0l10-7m-10 7l10 7"/><text x="214" y="263">image moves left as the phone pans</text>
+        </svg>
+        <figcaption><label for="lag">Overlay delay</label><input type="range" id="lag" min="0" max="3" step="1" value="3"><output for="lag" id="lag-out"></output></figcaption>
+      </figure>
+    </article>
+
+    <article>
+      <div class="story">
+        <h3>The motion sensors were capped</h3>
+        <p>Since Android 12, an app gets gyroscope and accelerometer data at no more than 200 Hz unless it asks for more. ARCore combines that data with the camera. On this phone its tracking never settled: no planes, and a camera position that jumped.</p>
+        <p class="fix"><b>Fix</b> One line in the manifest of the AR module.</p>
+      </div>
+      <figure class="fig code"><pre><code>&lt;uses-permission
+  android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" /&gt;</code></pre></figure>
+    </article>
+
+    <article>
+      <div class="story">
+        <h3>One height for the whole scene</h3>
+        <p>The app kept a single surface height. A laptop, a desk and a floor have three, so pins landed on the wrong one. With no surface found, it guessed 1.3 m below the phone, which put pins under the table.</p>
+        <p class="fix"><b>Fix</b> Each pin uses the surface ARCore finds under the lens. If there is none, the app asks you to keep scanning. It never guesses.</p>
+        <a href="https://github.com/Arroziqi/mistar/blob/main/docs/adr/0006-aim-at-hits-and-anchor-pins.md">Decision record 0006</a>
+      </div>
+      <figure class="fig">
+        <svg viewBox="0 0 480 300" role="img" aria-label="Side view of a desk with a laptop on it. A ray from the phone meets the real surface at one point and the shared height at another.">
+          <path class="floor" d="M20 262h440"/><path class="thing-front" d="M60 176h340v10H60z"/><path class="thing" d="M74 186h8v76h-8zM378 186h8v76h-8z"/><path class="thing" d="M210 158h120v18H210z"/>
+          <path class="shared" d="M20 176h440"/><line id="aim-ray" class="ray" x1="360" y1="34" x2="270" y2="176"/>
+          <rect class="handset" x="343" y="20" width="34" height="14" rx="4"/>
+          <g id="aim-old" class="old"><circle r="9"/></g><g id="aim-new" class="pin"><circle r="10"/><circle r="3.5"/></g>
+          <g class="key"><g class="pin" transform="translate(32 30)"><circle r="8"/><circle r="3"/></g><text x="50" y="35">surface under the lens</text><g class="old" transform="translate(32 56)"><circle r="7"/></g><text x="50" y="61">shared height</text></g>
+        </svg>
+        <figcaption><label for="aim">Aim</label><input type="range" id="aim" min="110" max="440" step="1" value="255"><output for="aim" id="aim-out"></output></figcaption>
+      </figure>
+    </article>
+
+    <article>
+      <div class="story">
+        <h3>The map moved, the pins did not</h3>
+        <p>ARCore corrects its map as it learns the room. On a plain surface the log showed the camera and a plane shift together by about 25 cm. Pins stored as fixed coordinates were left behind.</p>
+        <p class="fix"><b>Fix</b> Every pin is anchored to the plane or point it was placed on. When ARCore moves the anchor, the pin and the number follow.</p>
+        <a href="https://github.com/Arroziqi/mistar/blob/main/docs/adr/0006-aim-at-hits-and-anchor-pins.md">Decision record 0006</a>
+      </div>
+      <figure class="fig">
+        <svg viewBox="0 0 480 300" role="img" aria-label="A pin on the corner of a box. As the map is corrected, the anchored pin stays on the corner and the fixed one drifts away.">
+          <path class="thing" d="M106 150l40-40h180l-40 40z"/><path class="thing-front" d="M106 150h180v80H106z"/><path class="thing" d="M286 150l40-40v80l-40 40z"/>
+          <line id="shift-gap" class="gap" x1="286" y1="150" x2="286" y2="150"/>
+          <g id="shift-old" class="old"><circle r="9"/></g><g class="pin" transform="translate(286 150)"><circle r="10"/><circle r="3.5"/></g>
+          <g class="key"><g class="pin" transform="translate(32 30)"><circle r="8"/><circle r="3"/></g><text x="50" y="35">anchored pin</text><g class="old" transform="translate(32 56)"><circle r="7"/></g><text x="50" y="61">fixed coordinate</text></g>
+        </svg>
+        <figcaption><label for="shift">Correction</label><input type="range" id="shift" min="0" max="25" step="1" value="25"><output for="shift" id="shift-out"></output></figcaption>
+      </figure>
+    </article>
+
+    <div class="open">
+      <h3>Still open</h3>
+      <p>Measure an object from above, then look at it from the side, and the line can still look like it floats. Getting pins to hold better to real objects is next. <a href="https://github.com/Arroziqi/mistar/issues">Ideas are welcome</a>.</p>
+    </div>
+  </div>
+</section>
+
+<section id="architecture" class="ink" aria-labelledby="arch-title">
+  <div class="wrap">
+    <h2 id="arch-title">Eight modules, dependencies point down</h2>
+    <p class="lead">Every number comes from a plain Kotlin module that knows nothing about Android. Select a module to see what it depends on.</p>
+    <div class="map">
+      <div class="layers" role="group" aria-label="Modules">
+        <div class="layer"><button type="button" data-module="app"><code>:app</code></button></div>
+        <div class="layer"><button type="button" data-module="measure-ui"><code>:feature:measure</code></button><button type="button" data-module="history"><code>:feature:history</code></button><button type="button" data-module="settings"><code>:feature:settings</code></button></div>
+        <div class="layer"><button type="button" data-module="ar"><code>:core:ar</code></button><button type="button" data-module="design"><code>:core:designsystem</code></button><button type="button" data-module="data"><code>:core:data</code></button></div>
+        <div class="layer"><button type="button" data-module="core"><code>:core:measure</code></button></div>
+      </div>
+      <div class="detail" aria-live="polite"><h3 id="module-name">:core:measure</h3><p id="module-text"></p><p id="module-uses" class="uses"></p></div>
+    </div>
+    <div class="frame">
+      <div>
+        <h3>One camera frame, in order</h3>
+        <ol>
+          <li>Update the ARCore session and draw the camera image.</li>
+          <li>Hit-test the centre of the screen and pick the aim: a detected plane, then a feature point, then the last plane extended past its edge.</li>
+          <li>Move every pin to its anchor.</li>
+          <li>Draw pins, lines and the lens with this frame's matrices.</li>
+          <li>Publish plain data, which a pure function turns into the screen's state.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>How it is checked</h3>
+        <p>49 unit tests cover the geometry, the pin rules, the overlay layout, unit formats, storage and the screen's state. They need no phone, and GitHub Actions runs them on every push to main and every pull request.</p>
+        <p>The ARCore glue, the OpenGL renderers and the Compose screens are checked by hand on a phone.</p>
+        <p><a href="https://github.com/Arroziqi/mistar/blob/main/docs/ARCHITECTURE.md">Architecture</a>, <a href="https://github.com/Arroziqi/mistar/blob/main/docs/AR_PIPELINE.md">AR pipeline</a> and <a href="https://github.com/Arroziqi/mistar/tree/main/docs/adr">six decision records</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="get">
+  <div class="tape-edge flipped" aria-hidden="true"></div>
+  <div class="wrap">
+    <h2>Measure something</h2>
+    <ol class="install">
+      <li>Download the APK from the latest release.</li>
+      <li>Open it and allow installs from your browser or file manager when Android asks.</li>
+      <li>Allow the camera. If needed, the app installs Google Play Services for AR.</li>
+    </ol>
+    <div class="actions">
+      <a class="button solid" href="https://github.com/Arroziqi/mistar/releases/latest">Download APK</a>
+      <a class="button" href="https://github.com/Arroziqi/mistar">View source</a>
+    </div>
+    <p class="fine">Readings are quick estimates, not a substitute for a tape measure when it matters. Textured surfaces and good light help.</p>
+    <p class="fine colophon">Mistar is open source under the MIT license. Built by <a href="https://github.com/Arroziqi">Ahmad Arroziqi</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

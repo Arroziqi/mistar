@@ -4,6 +4,9 @@
 Mistar measures straight distances and multi-point paths, the area of any flat shape, and the height
 of things standing on a surface, in the unit you choose.
 
+**[Try the measuring rules in your browser](https://arroziqi.github.io/mistar/)**: a simulated 3D room, no
+camera needed. The AR itself runs in the Android app.
+
 <p>
   <a href="https://github.com/Arroziqi/mistar/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Arroziqi/mistar/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white">
@@ -122,6 +125,7 @@ feature/
   settings/
 app/              entry point and DI
 docs/             architecture, AR pipeline, ADRs
+site/             landing page and browser demo (GitHub Pages)
 ```
 
 ## Contributing
